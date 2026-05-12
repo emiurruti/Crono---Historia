@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CronoHistoria Runner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+
+    #gameArea {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #monkey {
+      position: absolute;
+      left: 120px;
+      bottom: 100px;
+      font-size: 90px;
+      transition: bottom 0.2s;
+      z-index: 10;
+    }
+
+    #obstacle {
+      position: absolute;
+      right: -100px;
+      bottom: 100px;
+      font-size: 80px;
+    }
+
+    #ground {
+      position: absolute;
+      bottom: 0;
+      width: 100%;
+      height: 120px;
+      background: #166534;
+    }
+
+    .jump {
+      animation: jump 0.8s ease;
+    }
+
+    @keyframes jump {
+      0% { bottom: 100px; }
+      50% { bottom: 300px; }
+      100% { bottom: 100px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="gameArea" class="bg-gradient-to-b from-gray-900 via-gray-700 to-green-900">
+
+    <!-- Música medieval generada por código -->
+
+    <button id="musicButton" class="absolute top-6 left-1/2 -translate-x-1/2 bg-yellow-500 hover:bg-yellow-400 text-black px-6 py-3 rounded-2xl text-xl font-bold z-30 shadow-xl">
+      🎵 Iniciar música medieval
+    </button>
+
+    <div class="absolute top-6 left-6 bg-black/40 text-white px-6 py-3 rounded-2xl text-2xl font-bold z-20">
+      🐵 CronoHistoria Runner
+    </div>
+
+    <div class="absolute top-6 right-6 flex gap-4 z-20">
+      <div class="bg-black/40 text-yellow-300 px-6 py-3 rounded-2xl text-2xl font-bold">
+        ⭐ Puntaje: <span id="score">0</span>
+      </div>
+
+      <div class="bg-black/40 text-red-400 px-6 py-3 rounded-2xl text-2xl font-bold">
+        ❤️ Vidas: <span id="lives">3</span>
+      </div>
+    </div>
+
+    <div class="absolute top-24 left-6 bg-black/40 text-white px-6 py-3 rounded-2xl text-xl z-20">
+      🌍 Era histórica: <span id="era">Egipto Antiguo</span>
+    </div>
+
+    <div id="monkey">🐵</div>
+    <div id="obstacle">🪨</div>
+    <div id="coin" style="position:absolute; right:-200px; bottom:220px; font-size:60px;">🪙</div>
+    <div id="questionCoin" style="position:absolute; right:-800px; bottom:260px; font-size:70px;">❓</div>
+    
+
+    <div id="ground"></div>
+
+    <div class="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/50 text-white px-6 py-3 rounded-xl text-lg z-20">
+      ⌨️ Presioná ESPACIO o HACÉ CLICK para saltar
+    </div>
+
+    <div id="questionBox" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/90 border-4 border-yellow-400 rounded-3xl p-8 z-40 text-white w-[700px] text-center shadow-2xl">
+      <h2 class="text-4xl font-extrabold mb-6">📜 Desafío Histórico</h2>
+
+      <p id="questionText" class="text-2xl mb-8"></p>
+
+      <div class="grid grid-cols-2 gap-4">
+        <button class="answerBtn bg-blue-600 hover:bg-blue-500 p-4 rounded-2xl text-xl font-bold"></button>
+        <button class="answerBtn bg-blue-600 hover:bg-blue-500 p-4 rounded-2xl text-xl font-bold"></button>
+        <button class="answerBtn bg-blue-600 hover:bg-blue-500 p-4 rounded-2xl text-xl font-bold"></button>
+        <button class="answerBtn bg-blue-600 hover:bg-blue-500 p-4 rounded-2xl text-xl font-bold"></button>
+      </div>
+    </div>
+
+    <div id="gameOver" class="hidden absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-white z-50">
+      <div class="text-8xl mb-6">💀</div>
+      <h1 class="text-6xl font-extrabold mb-4">GAME OVER</h1>
+      <p class="text-3xl mb-8">Puntaje final: <span id="finalScore"></span></p>
+      <button onclick="restartGame()" class="bg-green-500 hover:bg-green-400 text-black px-8 py-4 rounded-2xl text-2xl font-bold">
+        🔄 Reiniciar
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const monkey = document.getElementById("monkey");
+    const obstacle = document.getElementById("obstacle");
+    const scoreDisplay = document.getElementById("score");
+    const livesDisplay = document.getElementById("lives");
+    const coin = document.getElementById("coin");
+    
+    const questionCoin = document.getElementById("questionCoin");
+    const gameOverScreen = document.getElementById("gameOver");
+    const finalScore = document.getElementById("finalScore");
+    const eraDisplay = document.getElementById("era");
+    const questionBox = document.getElementById("questionBox");
+    const questionText = document.getElementById("questionText");
+    const answerBtns = document.querySelectorAll(".answerBtn");
+
+    let jumping = false;
+    let obstaclePosition = window.innerWidth;
+    let score = 0;
+    let lives = 3;
+    let coinPosition = window.innerWidth + 300;
+    let turboMode = false;
+    let questionCoinPosition = window.innerWidth + 1000;
+    let gameRunning = true;
+    let questionActive = false;
+
+    const musicButton = document.getElementById("musicButton");
+
+    let audioContext;
+    let musicStarted = false;
+
+    function playEraMusic() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      const melodies = {
+        "Egipto Antiguo": [220, 246, 261, 220],
+        "Edad Media": [261, 329, 392, 329],
+        "Piratas": [196, 246, 293, 246],
+        "Historia del Uruguay": [293, 349, 392, 349],
+      };
+
+      const notes = melodies[eras[currentEra].name];
+      let noteIndex = 0;
+
+      if (window.musicInterval) clearInterval(window.musicInterval);
+
+      window.musicInterval = setInterval(() => {
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+
+        osc.type = "triangle";
+        osc.frequency.value = notes[noteIndex % notes.length];
+
+        gain.gain.value = 0.18;
+
+        osc.connect(gain);
+        gain.connect(audioContext.destination);
+
+        osc.start();
+        osc.stop(audioContext.currentTime + 0.5);
+
+        noteIndex++;
+            }, 450);
+    }
+
+    musicButton.addEventListener("click", () => {
+      playEraMusic();
+      musicButton.innerText = "🎵 Música medieval activada";
+      musicButton.style.background = "#22c55e";
+    });
+
+    const questions = [
+      { question: "La Revolución Industrial comenzó en Inglaterra.", correct: true },
+      { question: "La Primera Guerra Mundial ocurrió antes de 1800.", correct: false },
+      { question: "José Artigas fue un líder oriental.", correct: true },
+      { question: "Las pirámides fueron construidas en Uruguay.", correct: false },
+      { question: "La Edad Media tuvo castillos y caballeros.", correct: true },
+      { question: "Los romanos usaban computadoras.", correct: false },
+      { question: "La Segunda Guerra Mundial terminó en 1945.", correct: true },
+      { question: "Cristóbal Colón llegó a América en 1492.", correct: true },
+      { question: "Napoleón fue faraón egipcio.", correct: false },
+      { question: "La Revolución Francesa comenzó en 1789.", correct: true }
+    ];
+
+    const eras = [
+      { name: "Egipto Antiguo", obstacle: "🪨" },
+      { name: "Edad Media", obstacle: "⚔️" },
+      { name: "Piratas", obstacle: "🛶" },
+      { name: "Historia del Uruguay", obstacle: "🐎" },
+    ];
+
+    let currentEra = 0;
+
+    function jump() {
+      if (jumping || !gameRunning || questionActive) return;
+
+      jumping = true;
+      monkey.classList.add("jump");
+
+      setTimeout(() => {
+        monkey.classList.remove("jump");
+        jumping = false;
+      }, 800);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space") jump();
+    });
+
+    document.addEventListener("click", jump);
+
+    function moveObstacle() {
+      moveCoin();
+      
+      moveQuestionCoin();
+      if (!gameRunning) return;
+
+      obstaclePosition -= 12;
+      obstacle.style.left = obstaclePosition + "px";
+
+      if (obstaclePosition < -100) {
+        obstaclePosition = window.innerWidth;
+        score += 10;
+        scoreDisplay.innerText = score;
+
+        if (score % 100 === 0 && score > 0) {
+          // preguntas automáticas eliminadas
+          currentEra = (currentEra + 1) % eras.length;
+          obstacle.innerText = eras[currentEra].obstacle;
+          eraDisplay.innerText = eras[currentEra].name;
+          playEraMusic();
+        }
+      }
+
+      const monkeyBottom = parseInt(window.getComputedStyle(monkey).bottom);
+
+      if (
+        obstaclePosition > 100 &&
+        obstaclePosition < 220 &&
+        monkeyBottom < 180
+      ) {
+        if (!turboMode) {
+          loseLife();
+        }
+      }
+
+      if (
+        coinPosition > 100 &&
+        coinPosition < 220 &&
+        monkeyBottom > 180
+      ) {
+        score += 10;
+        scoreDisplay.innerText = score;
+        coinPosition = window.innerWidth + Math.random() * 500;
+
+        if (score >= 300) {
+          winGame();
+        }
+      }
+
+      
+
+      if (
+        questionCoinPosition > 100 &&
+        questionCoinPosition < 220 &&
+        monkeyBottom > 180
+      ) {
+        triggerQuestion();
+        questionCoinPosition = window.innerWidth + 1500;
+      }
+    }
+
+    function triggerQuestion() {
+      questionActive = true;
+      gameRunning = false;
+
+      const randomQuestion = questions[Math.floor(Math.random() * questions.length)];
+
+      questionText.innerText = randomQuestion.question;
+
+      answerBtns[0].innerText = "✅ Verdadero";
+      answerBtns[1].innerText = "❌ Falso";
+
+      answerBtns[2].style.display = "none";
+      answerBtns[3].style.display = "none";
+
+      answerBtns[0].onclick = () => answerQuestion(true, randomQuestion.correct);
+      answerBtns[1].onclick = () => answerQuestion(false, randomQuestion.correct);
+
+      questionBox.classList.remove("hidden");
+    }
+
+    function answerQuestion(answer, correct) {
+      if (answer === correct) {
+        score += 50;
+        scoreDisplay.innerText = score;
+        monkey.innerText = "🎉🐵";
+
+        setTimeout(() => {
+          monkey.innerText = turboMode ? "🛡️🐵" : "🐵";
+        }, 1000);
+      } else {
+        loseLife();
+      }
+
+      questionBox.classList.add("hidden");
+      gameRunning = true;
+      questionActive = false;
+
+      answerBtns[2].style.display = "block";
+      answerBtns[3].style.display = "block";
+    }
+
+    function loseLife() {
+      lives--;
+      livesDisplay.innerText = lives;
+      obstaclePosition = window.innerWidth;
+
+      if (lives <= 0) {
+        endGame();
+      }
+    }
+
+    
+
+    function moveCoin() {
+      coinPosition -= turboMode ? 18 : 12;
+      coin.style.left = coinPosition + "px";
+
+      if (coinPosition < -100) {
+        coinPosition = window.innerWidth + Math.random() * 600;
+      }
+    }
+
+    
+
+    function moveQuestionCoin() {
+      questionCoinPosition -= 11;
+      questionCoin.style.left = questionCoinPosition + "px";
+
+      if (questionCoinPosition < -100) {
+        questionCoinPosition = window.innerWidth + 1500;
+      }
+    }
+
+    function playEvilLaugh() {
+      if (!audioContext) return;
+
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(120, audioContext.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(40, audioContext.currentTime + 2);
+
+      gain.gain.setValueAtTime(0.6, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 2);
+
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+
+      osc.start();
+      osc.stop(audioContext.currentTime + 2);
+    }
+
+    function playVictoryLaugh() {
+      if (!audioContext) return;
+
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(500, audioContext.currentTime);
+      osc.frequency.setValueAtTime(700, audioContext.currentTime + 0.2);
+      osc.frequency.setValueAtTime(900, audioContext.currentTime + 0.4);
+
+      gain.gain.setValueAtTime(0.5, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1.5);
+
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+
+      osc.start();
+      osc.stop(audioContext.currentTime + 1.5);
+    }
+
+    function winGame() {
+      if (window.musicInterval) {
+        clearInterval(window.musicInterval);
+      }
+
+      playVictoryLaugh();
+      gameRunning = false;
+
+      gameOverScreen.innerHTML = `
+        <div class="text-8xl mb-6">🏆</div>
+        <h1 class="text-6xl font-extrabold mb-4 text-yellow-300">¡GANASTE!</h1>
+        <p class="text-3xl mb-8">Conseguiste las 300 monedas históricas</p>
+        <button onclick="restartGame()" class="bg-green-500 hover:bg-green-400 text-black px-8 py-4 rounded-2xl text-2xl font-bold">
+          🔄 Volver a jugar
+        </button>
+      `;
+
+      gameOverScreen.classList.remove("hidden");
+    }
+
+    function endGame() {
+      if (window.musicInterval) {
+        clearInterval(window.musicInterval);
+      }
+
+      playEvilLaugh();
+      gameRunning = false;
+      finalScore.innerText = score;
+      gameOverScreen.classList.remove("hidden");
+    }
+
+    function restartGame() {
+      playEraMusic();
+      lives = 3;
+      livesDisplay.innerText = lives;
+      score = 0;
+      obstaclePosition = window.innerWidth;
+      currentEra = 0;
+      obstacle.innerText = eras[0].obstacle;
+      eraDisplay.innerText = eras[0].name;
+      scoreDisplay.innerText = score;
+      gameRunning = true;
+      gameOverScreen.classList.add("hidden");
+    }
+
+    setInterval(moveObstacle, 30);
+  </script>
+</body>
+</html>
